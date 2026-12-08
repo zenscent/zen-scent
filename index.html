@@ -200,6 +200,9 @@ details.grp summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;alig
 details.grp[open] summary{color:var(--teal,#1B616C)}
 .lnk-p{background:none;border:0;padding:4px 0;color:inherit;text-align:left;cursor:pointer;font:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;min-height:32px}
 .lnk-p:hover{text-decoration-color:currentColor}
+.prod.kit .pic{display:flex;gap:4px;justify-content:center}
+.kit-tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;background:#E8957A;color:#fff;border-radius:99px;padding:2px 8px;width:max-content}
+s.de{opacity:.55;font-size:.75em;font-weight:400;margin-right:4px}
 /* ---------- login ---------- */
 #login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:32px 18px;position:relative;isolation:isolate;
  background:linear-gradient(180deg,var(--bg) 0 34%,color-mix(in srgb,var(--sage) 70%,var(--bg)) 34% 66%,var(--bg) 66%)}
@@ -265,10 +268,10 @@ const EX=()=>{const i=(id,nome,marca,forn,cont,un,custo,est)=>({id,tipo:'insumo'
  i('vareta','Varetas de rattan','Aromas BR','Aromas BR',100,'un',20,200),i('base','Base para difusor','Aromas BR','Aromas BR',1000,'ml',55,2000),
  {id:'vela-lav',tipo:'acabado',nome:'Vela aromática lavanda',marca:'ZEN SCENT',desc:'Vela de soja em pote de vidro',forn:'Produção própria',cont:180,un:'g',est:6,outros:10,preco:0,mk:3,comp:[{i:'cera',q:160},{i:'ess-lav',q:16},{i:'pote',q:1},{i:'pavio',q:1},{i:'adesivo',q:1}]},
  {id:'dif-lav',tipo:'acabado',nome:'Difusor de ambiente lavanda',marca:'ZEN SCENT',desc:'Difusor com varetas',forn:'Produção própria',cont:250,un:'ml',est:4,outros:10,preco:0,mk:3,comp:[{i:'base',q:200},{i:'ess-lav',q:40},{i:'frasco',q:1},{i:'vareta',q:8},{i:'adesivo',q:1}]}]};
-const DEF=()=>{const s={v:1,autoPreco:true,itens:EX(),pedidos:[],vendas:[],fin:[],hist:[],forns:[],exemplo:true};s.itens.filter(p=>p.tipo==='acabado').forEach(p=>{p.preco=r2(Math.round(custoAcab(p,s)*p.mk)-0.1);delete p.mk});return s};
+const DEF=()=>{const s={v:1,autoPreco:true,itens:EX(),pedidos:[],vendas:[],fin:[],hist:[],forns:[],kits:[],kitDesc:12,exemplo:true};s.itens.filter(p=>p.tipo==='acabado').forEach(p=>{p.preco=r2(Math.round(custoAcab(p,s)*p.mk)-0.1);delete p.mk});return s};
 
 let S,view='venda',store=null,saving=false,dirty=false,undo=null;
-let insQ='',vendaCat='todas',vendaQ='',precCat=null,fornEdit=null,cart=[],desc=0,descTxt='',pag='Pix',recebido='',precSel=null,prodEdit=null,prodFiltro='todos',draft=null,finMes=today().slice(0,7);
+let kitDraft={a:'',b:''},insQ='',vendaCat='todas',vendaQ='',precCat=null,fornEdit=null,cart=[],desc=0,descTxt='',pag='Pix',recebido='',precSel=null,prodEdit=null,prodFiltro='todos',draft=null,finMes=today().slice(0,7);
 
 /* ---------- custos ---------- */
 const item=(id,s=S)=>s.itens.find(x=>x.id===id);
@@ -284,6 +287,16 @@ const ab=(a,b)=>String(a).localeCompare(String(b),'pt-BR',{sensitivity:'base',nu
 const catOf=p=>(p.cat&&p.cat.trim())||(p.nome.includes(' – ')?p.nome.split(' – ')[0]:'Outros');
 const varOf=p=>p.nome.includes(' – ')?p.nome.split(' – ').slice(1).join(' – '):p.nome;
 const cats=()=>[...new Set(acabados().map(catOf))].sort(ab);
+const kits=()=>S.kits||[];
+const kitDesc=k=>k.desc!=null&&k.desc!==''?+k.desc:(S.kitDesc??12);
+const kitSoma=k=>k.itens.reduce((a,x)=>a+(item(x.i)?.preco||0)*x.q,0);
+const kitPreco=k=>r2(kitSoma(k)*(1-kitDesc(k)/100));
+const kitCusto=k=>k.itens.reduce((a,x)=>{const p=item(x.i);return a+(p?custoAcab(p)*x.q:0)},0);
+const kitOk=k=>k.itens.length>=2&&k.itens.every(x=>item(x.i))&&new Set(k.itens.map(x=>x.i)).size===k.itens.length;
+const vend=id=>{const k=kits().find(z=>z.id===id);if(k)return{kit:true,nome:k.nome,preco:kitPreco(k),custo:r2(kitCusto(k)),comps:k.itens.map(x=>({i:x.i,q:x.q}))};const p=item(id);return p?{kit:false,nome:p.nome,preco:p.preco,custo:r2(custoAcab(p)),comps:[{i:id,q:1}]}:null};
+const reservado=pid=>cart.reduce((a,c)=>{const v=vend(c.i);return a+(v?v.comps.filter(x=>x.i===pid).reduce((s,x)=>s+x.q*c.q,0):0)},0);
+const cabeMais=id=>{const v=vend(id);return !!v&&v.preco>0&&v.comps.every(x=>{const p=item(x.i);return p&&p.est-reservado(x.i)>=x.q})};
+const optsAcab=sel=>cats().map(c=>`<optgroup label="${esc(c)}">${acabados().filter(p=>catOf(p)===c).sort((a,b)=>ab(varOf(a),varOf(b))).map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(varOf(p)===p.nome?p.nome:varOf(p))}</option>`).join('')}</optgroup>`).join('');
 const insAZ=()=>insumos().slice().sort((a,b)=>ab(a.nome,b.nome));
 const fornNomes=()=>[...new Set((S.forns||[]).map(f=>f.nome).concat(S.itens.map(x=>x.forn)).filter(Boolean))].sort(ab);
 function mudarCustoInsumo(ins,novo){
@@ -311,19 +324,22 @@ function render(){document.querySelectorAll('#tabs button').forEach(b=>b.setAttr
 /* VENDA */
 const ico=p=>/^(ml|L)$/.test(p.un)||/difus/i.test(p.nome)?'i-difusor':'i-vela';
 function vVenda(){
- const A=acabados();const sub=cart.reduce((a,c)=>a+c.q*item(c.i).preco,0),dv=r2(sub*desc/100),tot=r2(sub-dv);
+ const A=acabados();const sub=cart.reduce((a,c)=>a+c.q*(vend(c.i)?.preco||0),0),dv=r2(sub*desc/100),tot=r2(sub-dv);
  const troco=pag==='Dinheiro'&&recebido!==''?numIn(recebido)-tot:null;
  const hoje=S.vendas.filter(v=>v.data.slice(0,10)===today());
- const card=p=>{const noCart=cart.find(c=>c.i===p.id)?.q||0,disp=p.est-noCart;return `<button class="prod" data-add="${p.id}" ${disp<=0||!p.preco?'disabled':''}><span class="pic" aria-hidden="true"><svg><use href="#${ico(p)}"/></svg></span>${noCart?`<span class="incart" aria-label="${noCart} no pedido">${noCart}</span>`:''}<b>${esc(varOf(p))}</b><span class="note">${esc(nq(p.cont))} ${esc(p.un)} · estoque ${nq(p.est)}</span><span class="num money">${brl(p.preco)}</span></button>`};
- const C=cats(),q=vendaQ.trim().toLowerCase();if(vendaCat!=='todas'&&!C.includes(vendaCat))vendaCat='todas';
- const vis=A.filter(p=>(vendaCat==='todas'||catOf(p)===vendaCat)&&(!q||p.nome.toLowerCase().includes(q)));
+ const card=p=>{const noCart=cart.find(c=>c.i===p.id)?.q||0;return `<button class="prod" data-add="${p.id}" ${cabeMais(p.id)?'':'disabled'}><span class="pic" aria-hidden="true"><svg><use href="#${ico(p)}"/></svg></span>${noCart?`<span class="incart" aria-label="${noCart} no pedido">${noCart}</span>`:''}<b>${esc(varOf(p))}</b><span class="note">${esc(nq(p.cont))} ${esc(p.un)} · estoque ${nq(p.est-reservado(p.id)+noCart)}</span><span class="num money">${brl(p.preco)}</span></button>`};
+ const C=cats(),q=vendaQ.trim().toLowerCase(),K=kits().filter(kitOk);if(vendaCat!=='todas'&&vendaCat!=='__kits'&&!C.includes(vendaCat))vendaCat='todas';
+ const kcard=k=>{const noCart=cart.find(c=>c.i===k.id)?.q||0,dispo=Math.min(...k.itens.map(x=>Math.floor((item(x.i).est-reservado(x.i))/x.q)));return `<button class="prod kit" data-add="${k.id}" ${cabeMais(k.id)?'':'disabled'}><span class="pic" aria-hidden="true"><svg><use href="#i-vela"/></svg><svg><use href="#i-difusor"/></svg></span>${noCart?`<span class="incart">${noCart}</span>`:''}<span class="kit-tag">Kit −${nq(kitDesc(k))}%</span><b>${esc(k.nome)}</b><span class="note">${k.itens.map(x=>(x.q>1?x.q+'× ':'')+esc(item(x.i).nome)).join(' + ')} · ${Math.max(0,dispo)} disponível(is)</span><span class="num money"><s class="de">${brl(kitSoma(k))}</s> ${brl(kitPreco(k))}</span></button>`};
+ const Kv=K.filter(k=>(vendaCat==='todas'||vendaCat==='__kits')&&(!q||(k.nome+' '+k.itens.map(x=>item(x.i).nome).join(' ')).toLowerCase().includes(q)));
+ const vis=A.filter(p=>vendaCat!=='__kits'&&(vendaCat==='todas'||catOf(p)===vendaCat)&&(!q||p.nome.toLowerCase().includes(q)));
  const grupos=C.map(c=>[c,vis.filter(p=>catOf(p)===c).sort((a,b)=>ab(varOf(a),varOf(b)))]).filter(g=>g[1].length);
  return `<div class="pos"><section><h2>Caixa</h2>${A.length?`<div class="vfil"><input id="vq" type="search" value="${esc(vendaQ)}" placeholder="Buscar produto ou essência…" aria-label="Buscar produto">
- <div class="seg cats" role="group" aria-label="Categorias"><button data-vc="todas" aria-pressed="${vendaCat==='todas'}">Todas <span class="cnt">${A.length}</span></button>${C.map(c=>`<button data-vc="${esc(c)}" aria-pressed="${vendaCat===c}">${esc(c)} <span class="cnt">${A.filter(p=>catOf(p)===c).length}</span></button>`).join('')}</div></div>
- ${grupos.length?grupos.map(([c,L])=>`<h3 class="cat-h">${esc(c)} <span class="note">${L.filter(p=>p.est>0&&p.preco).length} disponível(is) de ${L.length}</span></h3><div class="prods">${L.map(card).join('')}</div>`).join(''):'<p class="empty">Nenhum produto encontrado.</p>'}`:'<p class="empty">Cadastre produtos acabados em Produtos.</p>'}
+ <div class="seg cats" role="group" aria-label="Categorias"><button data-vc="todas" aria-pressed="${vendaCat==='todas'}">Todas <span class="cnt">${A.length+K.length}</span></button>${K.length?`<button data-vc="__kits" aria-pressed="${vendaCat==='__kits'}">Kits <span class="cnt">${K.length}</span></button>`:''}${C.map(c=>`<button data-vc="${esc(c)}" aria-pressed="${vendaCat===c}">${esc(c)} <span class="cnt">${A.filter(p=>catOf(p)===c).length}</span></button>`).join('')}</div></div>
+ ${Kv.length?`<h3 class="cat-h">Kits <span class="note">dois produtos com desconto</span></h3><div class="prods">${Kv.map(kcard).join('')}</div>`:''}
+ ${grupos.length||Kv.length?grupos.map(([c,L])=>`<h3 class="cat-h">${esc(c)} <span class="note">${L.filter(p=>p.est>0&&p.preco).length} disponível(is) de ${L.length}</span></h3><div class="prods">${L.map(card).join('')}</div>`).join(''):'<p class="empty">Nenhum produto encontrado.</p>'}`:'<p class="empty">Cadastre produtos acabados em Produtos.</p>'}
  <p class="note">Só aparecem para venda produtos acabados com estoque e preço. Para aumentar o estoque, use “Produzir lote” em Precificação.</p></section>
  <section class="card"><h2>Pedido</h2>
- ${cart.length?cart.map(c=>{const p=item(c.i);return `<div class="cart-row"><div><b>${esc(p.nome)}</b><div class="note">${brl(p.preco)} cada</div></div><div class="qty"><button data-q="${c.i}" data-d="-1" aria-label="menos">−</button><span style="min-width:24px;text-align:center">${c.q}</span><button data-q="${c.i}" data-d="1" aria-label="mais" ${c.q>=p.est?'disabled':''}>+</button></div><b class="money">${brl(c.q*p.preco)}</b></div>`}).join(''):'<p class="empty">Toque nos produtos para adicionar.</p>'}
+ ${cart.length?cart.map(c=>{const p=vend(c.i);if(!p)return '';return `<div class="cart-row"><div><b>${p.kit?'<span class="kit-tag">Kit</span> ':''}${esc(p.nome)}</b><div class="note">${brl(p.preco)} cada${p.kit?' · '+p.comps.map(x=>esc(item(x.i)?.nome||'')).join(' + '):''}</div></div><div class="qty"><button data-q="${c.i}" data-d="-1" aria-label="menos">−</button><span style="min-width:24px;text-align:center">${c.q}</span><button data-q="${c.i}" data-d="1" aria-label="mais" ${cabeMais(c.i)?'':'disabled'}>+</button></div><b class="money">${brl(c.q*p.preco)}</b></div>`}).join(''):'<p class="empty">Toque nos produtos para adicionar.</p>'}
  <div class="form" style="margin-top:12px"><label>Desconto (%)<input inputmode="decimal" id="desc" value="${esc(descTxt)}" placeholder="0"></label>
  <label>Pagamento<select id="pag">${PAG.map(x=>`<option ${x===pag?'selected':''}>${x}</option>`).join('')}</select></label>
  ${pag==='Dinheiro'?`<label>Valor recebido<input inputmode="decimal" id="receb" value="${esc(recebido)}" placeholder="0,00"></label>`:''}</div>
@@ -395,6 +411,17 @@ function vPreco(){
  ${C.map(c=>{const L=A.filter(x=>catOf(x)===c).sort((a,b)=>ab(varOf(a),varOf(b)));const mgm=L.reduce((s,x)=>s+margem(x),0)/L.length;
  return `<details class="grp" ${c===precCat?'open':''}><summary><b>${esc(c)}</b><span class="note">${L.length} produto(s) · margem média ${nf(mgm*100,1)}%</span></summary><div class="scroll"><table><thead><tr><th>Essência / produto</th><th class="r">Custo</th><th class="r">Preço</th><th class="r">Markup</th><th class="r">Margem</th><th class="r">Lucro/un</th><th class="r">Estoque</th></tr></thead><tbody>
  ${L.map(x=>{const mg=margem(x);return `<tr><td><button class="lnk-p" data-ps="${x.id}">${esc(varOf(x))}</button></td><td class="r money">${brl(custoAcab(x))}</td><td class="r money"><b>${brl(x.preco)}</b></td><td class="r">${nf(markup(x))}×</td><td class="r"><span class="tag ${mg<.3?'t-bad':mg<.5?'t-warn':'t-ok'}">${nf(mg*100,1)}%</span></td><td class="r money">${brl(x.preco-custoAcab(x))}</td><td class="r">${nq(x.est)}</td></tr>`}).join('')}</tbody></table></div></details>`}).join('')}</section>
+ <section class="card full" id="kits"><h2>Kits <span class="note">(dois produtos diferentes com preço diferenciado)</span></h2>
+ <form class="form" id="fK"><label>Produto 1<select name="a" required><option value="">Escolha…</option>${optsAcab(kitDraft.a)}</select></label>
+ <label>Produto 2<select name="b" required><option value="">Escolha…</option>${optsAcab(kitDraft.b)}</select></label>
+ <label>Nome do kit (opcional)<input name="nome" placeholder="gerado automaticamente"></label>
+ <label>Desconto do kit (%)<input name="desc" inputmode="decimal" placeholder="${nq(S.kitDesc??12)} (padrão)"></label>
+ <button class="btn">Criar kit</button></form>
+ <div class="form" style="margin-top:10px;max-width:360px"><label>Desconto padrão dos kits (%)<input inputmode="decimal" id="kitDesc" value="${nq(S.kitDesc??12)}"></label></div>
+ ${kits().length?`<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Kit</th><th>Produtos</th><th class="r">Soma</th><th class="r">Desconto</th><th class="r">Preço do kit</th><th class="r">Custo</th><th class="r">Margem</th><th></th></tr></thead><tbody>
+ ${kits().map(k=>{const ok=kitOk(k),pr=kitPreco(k),c=kitCusto(k),mg=pr?(pr-c)/pr:0;return `<tr><td><input data-knome="${k.id}" value="${esc(k.nome)}" aria-label="nome do kit"></td><td>${k.itens.map(x=>esc(item(x.i)?.nome||'(produto excluído)')).join('<br>')}${ok?'':'<div class="tag t-bad">kit inválido</div>'}</td><td class="r money">${brl(kitSoma(k))}</td>
+ <td class="r"><input class="val" style="max-width:80px" inputmode="decimal" data-kdesc="${k.id}" value="${k.desc!=null&&k.desc!==''?nq(k.desc):''}" placeholder="${nq(S.kitDesc??12)}" aria-label="desconto do kit"></td><td class="r money"><b>${brl(pr)}</b></td><td class="r money">${brl(c)}</td><td class="r"><span class="tag ${mg<.3?'t-bad':mg<.5?'t-warn':'t-ok'}">${nf(mg*100,1)}%</span></td><td class="r"><button class="x del" data-delk="${k.id}" aria-label="Excluir kit">✕</button></td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Nenhum kit criado ainda.</p>'}
+ <p class="note">Preço do kit = soma dos preços dos dois produtos − desconto. Se o preço de um produto mudar, o kit acompanha. Na venda, o kit aparece na categoria Kits e baixa o estoque dos dois produtos. Deixe o desconto do kit em branco para usar o padrão.</p></section>
  <section class="card full"><h2>Últimas atualizações de custo e preço</h2>${S.hist.length?`<div class="scroll"><table><thead><tr><th>Quando</th><th>Produto</th><th>Motivo</th><th class="r">Custo antes → depois</th><th class="r">Preço antes → depois</th></tr></thead><tbody>
  ${S.hist.slice(0,20).map(h=>`<tr><td>${fd(h.data)}</td><td>${esc(h.nome)}</td><td>${esc(h.motivo)}</td><td class="r money">${brl(h.custoA)} → ${brl(h.custoN)}</td><td class="r money">${brl(h.precoA)} → <b>${brl(h.precoN)}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Nenhuma alteração de custo ainda. Ela aparece quando uma entrada chega com preço diferente ou quando você edita o custo de um insumo.</p>'}</section></div>`}
 
@@ -481,6 +508,10 @@ document.addEventListener('input',e=>{const t=e.target;
  else if(t.name==='tipo'&&t.closest('#fP'))pformSync()});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(t.id==='pag'){pag=t.value;render()}
+ else if(t.id==='kitDesc'){S.kitDesc=Math.min(90,Math.max(0,numIn(t.value)));commit()}
+ else if(d.knome){const k=kits().find(z=>z.id===d.knome);const v=t.value.trim();if(k&&v){k.nome=v;commit()}}
+ else if(d.kdesc){const k=kits().find(z=>z.id===d.kdesc);if(k){k.desc=t.value.trim()===''?null:Math.min(90,Math.max(0,numIn(t.value)));commit()}}
+ else if(t.closest('#fK')&&(t.name==='a'||t.name==='b')){kitDraft[t.name]=t.value}
  else if(t.id==='pcat'){precCat=t.value;const L=acabados().filter(x=>catOf(x)===precCat).sort((a,b)=>ab(varOf(a),varOf(b)));precSel=L[0]?.id;render()}
  else if(t.id==='psel'){precSel=t.value;render()}
  else if(d.inome||d.idesc||d.iforn){const x=item(d.inome||d.idesc||d.iforn);if(!x)return;if(d.inome){const v=t.value.trim();if(!v){t.value=x.nome;return}x.nome=v}else if(d.idesc)x.desc=t.value.trim();else x.forn=t.value.trim();commit(true);if(d.inome||d.iforn)render()}
@@ -495,6 +526,10 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  else if(d.dc!=null){draft.itens[+d.dc].custo=Math.max(0,numIn(t.value));render()}
  else if(t.id==='up'&&t.files[0]){t.files[0].text().then(x=>{try{const j=JSON.parse(x);if(!j||!Array.isArray(j.itens))throw 0;const sn=snap();S={...DEF(),...j};commit();toast('Backup restaurado.',sn)}catch(er){$('#bmsg').textContent='Arquivo de backup inválido.'}})}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fd_=Object.fromEntries(new FormData(f));
+ if(f.id==='fK'){const a=fd_.a,b=fd_.b;if(!a||!b)return toast('Escolha os dois produtos.');if(a===b)return toast('O kit precisa de dois produtos diferentes.');
+  const ja=kits().find(k=>k.itens.length===2&&new Set(k.itens.map(x=>x.i)).has(a)&&new Set(k.itens.map(x=>x.i)).has(b));if(ja)return toast('Já existe um kit com esses dois produtos: '+ja.nome);
+  const sn=snap();S.kits=S.kits||[];const nome=(fd_.nome||'').trim()||('Kit '+item(a).nome.replace(' – ',' ')+' + '+item(b).nome.replace(' – ',' '));const dsc=(fd_.desc||'').trim();
+  S.kits.push({id:'kit-'+uid(),nome,itens:[{i:a,q:1},{i:b,q:1}],desc:dsc===''?null:Math.min(90,Math.max(0,numIn(dsc)))});kitDraft={a:'',b:''};commit();toast('Kit criado: '+nome+' por '+brl(kitPreco(S.kits.at(-1))),sn);return}
  if(f.id==='fFo'){const nome=(fd_.nome||'').trim();if(!nome)return;S.forns=S.forns||[];const sn=snap();
   if(S.forns.some(x=>x.id!==fornEdit&&ab(x.nome,nome)===0))return toast('Já existe um fornecedor com esse nome.');
   const dados={nome,contato:fd_.contato.trim(),tel:fd_.tel.trim(),email:fd_.email.trim(),cnpj:fd_.cnpj.trim(),site:fd_.site.trim(),obs:fd_.obs.trim()};
@@ -513,24 +548,26 @@ function mudarCustoInsumoCont(x,novoC,ca){// conteúdo e/ou custo mudaram: recal
  x.custo=r2(novoC);let n=0;for(const p of acabados()){const a=ca.get(p.id),dd=custoAcab(p);if(Math.abs(a-dd)<.005)continue;const pa=p.preco;if(S.autoPreco&&a>0&&pa>0){p.preco=r2(pa*dd/a);n++}
   S.hist.unshift({data:agora(),nome:p.nome,motivo:x.nome,custoA:r2(a),custoN:r2(dd),precoA:pa,precoN:p.preco})}S.hist=S.hist.slice(0,60);return n}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.add){const c=cart.find(x=>x.i===d.add),p=item(d.add);if(c){if(c.q<p.est)c.q++}else cart.push({i:d.add,q:1});render()}
- else if(d.q){const c=cart.find(x=>x.i===d.q);c.q+=+d.d;if(c.q<=0)cart=cart.filter(x=>x!==c);render()}
+ if(d.add){if(!cabeMais(d.add))return toast('Estoque insuficiente.');const c=cart.find(x=>x.i===d.add);if(c)c.q++;else cart.push({i:d.add,q:1});render()}
+ else if(d.q){const c=cart.find(x=>x.i===d.q);if(+d.d>0&&!cabeMais(d.q))return;c.q+=+d.d;if(c.q<=0)cart=cart.filter(x=>x!==c);render()}
  else if(b.id==='limpaCart'){cart=[];desc=0;descTxt='';recebido='';render()}
- else if(b.id==='finaliza'){const sn=snap();for(const c of cart){if(item(c.i).est<c.q)return toast('Estoque insuficiente para '+item(c.i).nome)}
-  const its=cart.map(c=>{const p=item(c.i);return{i:c.i,nome:p.nome,q:c.q,preco:p.preco,custo:r2(custoAcab(p))}});
+ else if(b.id==='finaliza'){const sn=snap();const need={};for(const c of cart){const v=vend(c.i);if(!v)return toast('Item do pedido não existe mais.');v.comps.forEach(x=>need[x.i]=(need[x.i]||0)+x.q*c.q)}
+  for(const pid in need){if(item(pid).est<need[pid])return toast('Estoque insuficiente para '+item(pid).nome)}
+  const its=cart.map(c=>{const v=vend(c.i);return{i:c.i,nome:(v.kit?'Kit ':'')+v.nome,q:c.q,preco:v.preco,custo:v.custo,...(v.kit?{kit:true,comps:v.comps}:{})}});
   const sub=its.reduce((a,x)=>a+x.q*x.preco,0),total=r2(sub-r2(sub*desc/100)),cmv=r2(its.reduce((a,x)=>a+x.q*x.custo,0)),id=uid(),data=agora();
-  its.forEach(x=>item(x.i).est-=x.q);S.vendas.push({id,data,itens:its,sub:r2(sub),desc,total,pag,cmv});
+  Object.entries(need).forEach(([pid,n])=>item(pid).est-=n);S.vendas.push({id,data,itens:its,sub:r2(sub),desc,total,pag,cmv});
   S.fin.push({id:uid(),data:data.slice(0,10),tipo:'in',cat:'Venda',desc:its.map(x=>x.q+'× '+x.nome).join(', ')+' · '+pag,valor:total,cmv,ref:id});
   const tr=pag==='Dinheiro'&&recebido!==''?numIn(recebido)-total:null;cart=[];desc=0;descTxt='';recebido='';commit();toast('Venda finalizada: '+brl(total)+(tr>0?' · troco '+brl(tr):''),sn)}
  else if(d.cancv){const v=S.vendas.find(x=>x.id===d.cancv);if(!v)return;if(!d.sure){d.sure=1;b.textContent='Confirmar?';b.style.fontSize='13px';return}
-  const sn=snap();v.itens.forEach(x=>{const p=item(x.i);if(p)p.est+=x.q});S.vendas=S.vendas.filter(x=>x!==v);S.fin=S.fin.filter(f=>f.ref!==v.id);commit();toast('Venda cancelada e estoque devolvido.',sn)}
+  const sn=snap();v.itens.forEach(x=>{(x.comps||[{i:x.i,q:1}]).forEach(c=>{const p=item(c.i);if(p)p.est+=c.q*x.q})});S.vendas=S.vendas.filter(x=>x!==v);S.fin=S.fin.filter(f=>f.ref!==v.id);commit();toast('Venda cancelada e estoque devolvido.',sn)}
  else if(d.pf){prodFiltro=d.pf;render()}
  else if(d.edp){prodEdit=d.edp;render();pformSync();$('#pform').scrollIntoView({behavior:'smooth'})}
  else if(b.id==='cancelP'){prodEdit=null;render()}
- else if(d.delp){const x=item(d.delp),uso=x.tipo==='insumo'?usadoEm(x.id):[];if(uso.length)return toast(`Não dá para excluir: usado em ${uso.map(p=>p.nome).join(', ')}.`);
+ else if(d.delp){const x=item(d.delp),uso=x.tipo==='insumo'?usadoEm(x.id):kits().filter(k=>k.itens.some(i=>i.i===x.id)).map(k=>({nome:'kit '+k.nome}));if(uso.length)return toast(`Não dá para excluir: usado em ${uso.map(p=>p.nome).join(', ')}.`);
   const sn=snap();S.itens=S.itens.filter(i=>i!==x);cart=cart.filter(c=>c.i!==x.id);commit();toast('Produto excluído.',sn)}
  else if(d.ps){precSel=d.ps;precCat=catOf(item(d.ps));render();if(b.classList.contains('lnk-p'))scrollTo({top:0,behavior:'smooth'})}
  else if(d.vc){vendaCat=d.vc;render()}
+ else if(d.delk){if(!d.sure){d.sure=1;b.textContent='?';b.title='Clique de novo para excluir';return}const sn=snap();S.kits=kits().filter(k=>k.id!==d.delk);cart=cart.filter(c=>c.i!==d.delk);commit();toast('Kit excluído.',sn)}
  else if(d.edfo){fornEdit=d.edfo;render();$('#fform').scrollIntoView({behavior:'smooth'})}
  else if(b.id==='cancelFo'){fornEdit=null;render()}
  else if(d.delfo){const x=(S.forns||[]).find(f=>f.id===d.delfo);if(!x)return;if(!d.sure){d.sure=1;b.textContent='?';b.title='Clique de novo para excluir';return}const sn=snap();S.forns=S.forns.filter(f=>f!==x);commit();toast('Fornecedor excluído (insumos e pedidos mantêm o nome).',sn)}
