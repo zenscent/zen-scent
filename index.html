@@ -190,6 +190,16 @@ td.empty{text-align:left;padding:22px 8px}
 }
 </style>
 <style>
+/* ---------- categorias ---------- */
+.vfil{display:grid;gap:10px;margin-bottom:6px}
+.seg.cats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.seg.cats button{flex:none}.cnt{opacity:.6;font-size:.85em;margin-left:2px}
+.cat-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:18px 0 10px}
+details.grp{border-top:1px solid var(--line);padding:4px 0}
+details.grp summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:12px 4px;min-height:44px;list-style-position:inside}
+details.grp[open] summary{color:var(--teal,#1B616C)}
+.lnk-p{background:none;border:0;padding:4px 0;color:inherit;text-align:left;cursor:pointer;font:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;min-height:32px}
+.lnk-p:hover{text-decoration-color:currentColor}
 /* ---------- login ---------- */
 #login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:32px 18px;position:relative;isolation:isolate;
  background:linear-gradient(180deg,var(--bg) 0 34%,color-mix(in srgb,var(--sage) 70%,var(--bg)) 34% 66%,var(--bg) 66%)}
@@ -222,6 +232,7 @@ td.empty{text-align:left;padding:22px 8px}
 <button role="tab" data-v="produtos">Produtos</button>
 <button role="tab" data-v="preco">Precificação</button>
 <button role="tab" data-v="entrada">Entrada de mercadoria</button>
+<button role="tab" data-v="forn">Fornecedores</button>
 <button role="tab" data-v="fin">Financeiro</button>
 <button role="tab" data-v="config">Configurar</button>
 </div></nav>
@@ -254,10 +265,10 @@ const EX=()=>{const i=(id,nome,marca,forn,cont,un,custo,est)=>({id,tipo:'insumo'
  i('vareta','Varetas de rattan','Aromas BR','Aromas BR',100,'un',20,200),i('base','Base para difusor','Aromas BR','Aromas BR',1000,'ml',55,2000),
  {id:'vela-lav',tipo:'acabado',nome:'Vela aromática lavanda',marca:'ZEN SCENT',desc:'Vela de soja em pote de vidro',forn:'Produção própria',cont:180,un:'g',est:6,outros:10,preco:0,mk:3,comp:[{i:'cera',q:160},{i:'ess-lav',q:16},{i:'pote',q:1},{i:'pavio',q:1},{i:'adesivo',q:1}]},
  {id:'dif-lav',tipo:'acabado',nome:'Difusor de ambiente lavanda',marca:'ZEN SCENT',desc:'Difusor com varetas',forn:'Produção própria',cont:250,un:'ml',est:4,outros:10,preco:0,mk:3,comp:[{i:'base',q:200},{i:'ess-lav',q:40},{i:'frasco',q:1},{i:'vareta',q:8},{i:'adesivo',q:1}]}]};
-const DEF=()=>{const s={v:1,autoPreco:true,itens:EX(),pedidos:[],vendas:[],fin:[],hist:[],exemplo:true};s.itens.filter(p=>p.tipo==='acabado').forEach(p=>{p.preco=r2(Math.round(custoAcab(p,s)*p.mk)-0.1);delete p.mk});return s};
+const DEF=()=>{const s={v:1,autoPreco:true,itens:EX(),pedidos:[],vendas:[],fin:[],hist:[],forns:[],exemplo:true};s.itens.filter(p=>p.tipo==='acabado').forEach(p=>{p.preco=r2(Math.round(custoAcab(p,s)*p.mk)-0.1);delete p.mk});return s};
 
 let S,view='venda',store=null,saving=false,dirty=false,undo=null;
-let cart=[],desc=0,descTxt='',pag='Pix',recebido='',precSel=null,prodEdit=null,prodFiltro='todos',draft=null,finMes=today().slice(0,7);
+let insQ='',vendaCat='todas',vendaQ='',precCat=null,fornEdit=null,cart=[],desc=0,descTxt='',pag='Pix',recebido='',precSel=null,prodEdit=null,prodFiltro='todos',draft=null,finMes=today().slice(0,7);
 
 /* ---------- custos ---------- */
 const item=(id,s=S)=>s.itens.find(x=>x.id===id);
@@ -269,6 +280,12 @@ const margem=p=>p.preco?(p.preco-custoAcab(p))/p.preco:0;
 const acabados=()=>S.itens.filter(x=>x.tipo==='acabado');
 const insumos=()=>S.itens.filter(x=>x.tipo==='insumo');
 const usadoEm=id=>acabados().filter(p=>p.comp.some(c=>c.i===id));
+const ab=(a,b)=>String(a).localeCompare(String(b),'pt-BR',{sensitivity:'base',numeric:true});
+const catOf=p=>(p.cat&&p.cat.trim())||(p.nome.includes(' – ')?p.nome.split(' – ')[0]:'Outros');
+const varOf=p=>p.nome.includes(' – ')?p.nome.split(' – ').slice(1).join(' – '):p.nome;
+const cats=()=>[...new Set(acabados().map(catOf))].sort(ab);
+const insAZ=()=>insumos().slice().sort((a,b)=>ab(a.nome,b.nome));
+const fornNomes=()=>[...new Set((S.forns||[]).map(f=>f.nome).concat(S.itens.map(x=>x.forn)).filter(Boolean))].sort(ab);
 function mudarCustoInsumo(ins,novo){
  const antes=new Map(acabados().map(p=>[p.id,custoAcab(p)]));ins.custo=r2(novo);let n=0;
  for(const p of acabados()){const a=antes.get(p.id),d=custoAcab(p);if(Math.abs(a-d)<0.005)continue;
@@ -289,7 +306,7 @@ const snap=()=>JSON.parse(JSON.stringify(S));
 /* ---------- render ---------- */
 function render(){document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===view));
  const ex=S.exemplo?`<div class="banner"><span>Você está vendo <b>dados de exemplo</b> (cera, essência, potes, vela e difusor) para testar o sistema.</span><button class="btn ghost" id="limpaEx">Apagar dados de exemplo</button></div>`:'';
- $('#view').innerHTML=ex+{venda:vVenda,produtos:vProdutos,preco:vPreco,entrada:vEntrada,fin:vFin,config:vConfig}[view]();pformSync()}
+ $('#view').innerHTML=ex+{venda:vVenda,produtos:vProdutos,preco:vPreco,entrada:vEntrada,forn:vForn,fin:vFin,config:vConfig}[view]();pformSync()}
 
 /* VENDA */
 const ico=p=>/^(ml|L)$/.test(p.un)||/difus/i.test(p.nome)?'i-difusor':'i-vela';
@@ -297,7 +314,13 @@ function vVenda(){
  const A=acabados();const sub=cart.reduce((a,c)=>a+c.q*item(c.i).preco,0),dv=r2(sub*desc/100),tot=r2(sub-dv);
  const troco=pag==='Dinheiro'&&recebido!==''?numIn(recebido)-tot:null;
  const hoje=S.vendas.filter(v=>v.data.slice(0,10)===today());
- return `<div class="pos"><section><h2>Caixa</h2>${A.length?`<div class="prods">${A.map(p=>{const noCart=cart.find(c=>c.i===p.id)?.q||0,disp=p.est-noCart;return `<button class="prod" data-add="${p.id}" ${disp<=0||!p.preco?'disabled':''}><span class="pic" aria-hidden="true"><svg><use href="#${ico(p)}"/></svg></span>${noCart?`<span class="incart" aria-label="${noCart} no pedido">${noCart}</span>`:''}<b>${esc(p.nome)}</b><span class="note">${esc(nq(p.cont))} ${esc(p.un)} · estoque ${nq(p.est)}</span><span class="num money">${brl(p.preco)}</span></button>`}).join('')}</div>`:'<p class="empty">Cadastre produtos acabados em Produtos.</p>'}
+ const card=p=>{const noCart=cart.find(c=>c.i===p.id)?.q||0,disp=p.est-noCart;return `<button class="prod" data-add="${p.id}" ${disp<=0||!p.preco?'disabled':''}><span class="pic" aria-hidden="true"><svg><use href="#${ico(p)}"/></svg></span>${noCart?`<span class="incart" aria-label="${noCart} no pedido">${noCart}</span>`:''}<b>${esc(varOf(p))}</b><span class="note">${esc(nq(p.cont))} ${esc(p.un)} · estoque ${nq(p.est)}</span><span class="num money">${brl(p.preco)}</span></button>`};
+ const C=cats(),q=vendaQ.trim().toLowerCase();if(vendaCat!=='todas'&&!C.includes(vendaCat))vendaCat='todas';
+ const vis=A.filter(p=>(vendaCat==='todas'||catOf(p)===vendaCat)&&(!q||p.nome.toLowerCase().includes(q)));
+ const grupos=C.map(c=>[c,vis.filter(p=>catOf(p)===c).sort((a,b)=>ab(varOf(a),varOf(b)))]).filter(g=>g[1].length);
+ return `<div class="pos"><section><h2>Caixa</h2>${A.length?`<div class="vfil"><input id="vq" type="search" value="${esc(vendaQ)}" placeholder="Buscar produto ou essência…" aria-label="Buscar produto">
+ <div class="seg cats" role="group" aria-label="Categorias"><button data-vc="todas" aria-pressed="${vendaCat==='todas'}">Todas <span class="cnt">${A.length}</span></button>${C.map(c=>`<button data-vc="${esc(c)}" aria-pressed="${vendaCat===c}">${esc(c)} <span class="cnt">${A.filter(p=>catOf(p)===c).length}</span></button>`).join('')}</div></div>
+ ${grupos.length?grupos.map(([c,L])=>`<h3 class="cat-h">${esc(c)} <span class="note">${L.filter(p=>p.est>0&&p.preco).length} disponível(is) de ${L.length}</span></h3><div class="prods">${L.map(card).join('')}</div>`).join(''):'<p class="empty">Nenhum produto encontrado.</p>'}`:'<p class="empty">Cadastre produtos acabados em Produtos.</p>'}
  <p class="note">Só aparecem para venda produtos acabados com estoque e preço. Para aumentar o estoque, use “Produzir lote” em Precificação.</p></section>
  <section class="card"><h2>Pedido</h2>
  ${cart.length?cart.map(c=>{const p=item(c.i);return `<div class="cart-row"><div><b>${esc(p.nome)}</b><div class="note">${brl(p.preco)} cada</div></div><div class="qty"><button data-q="${c.i}" data-d="-1" aria-label="menos">−</button><span style="min-width:24px;text-align:center">${c.q}</span><button data-q="${c.i}" data-d="1" aria-label="mais" ${c.q>=p.est?'disabled':''}>+</button></div><b class="money">${brl(c.q*p.preco)}</b></div>`}).join(''):'<p class="empty">Toque nos produtos para adicionar.</p>'}
@@ -317,11 +340,12 @@ function vVenda(){
 /* PRODUTOS */
 function vProdutos(){
  const e=prodEdit?item(prodEdit):null,t=e?.tipo||'insumo';
- const forns=[...new Set(S.itens.map(x=>x.forn).filter(Boolean))];
- const L=S.itens.filter(x=>prodFiltro==='todos'||x.tipo===prodFiltro);
+ const forns=fornNomes();
+ const L=S.itens.filter(x=>prodFiltro==='todos'||x.tipo===prodFiltro).sort((a,b)=>ab(a.tipo==='acabado'?catOf(a)+' '+varOf(a):a.nome,b.tipo==='acabado'?catOf(b)+' '+varOf(b):b.nome));
  return `<section class="card" style="margin-bottom:16px" id="pform"><h2>${e?'Editar produto':'Cadastrar produto'}</h2>
  <form class="form" id="fP"><label>Tipo<select name="tipo" ${e?'disabled':''}><option value="insumo" ${t==='insumo'?'selected':''}>Insumo (cera, essência, pote, pavio…)</option><option value="acabado" ${t==='acabado'?'selected':''}>Produto acabado (vela, difusor…)</option></select></label>
  <label>Nome / descrição curta<input name="nome" required value="${esc(e?.nome||'')}" placeholder="ex.: Cera de soja"></label>
+ <label data-w="aca">Categoria<input name="cat" list="pcats" value="${esc(e&&e.tipo==='acabado'?catOf(e):'')}" placeholder="ex.: Vela aromática 145g"><datalist id="pcats">${cats().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
  <label>Marca<input name="marca" value="${esc(e?.marca||'')}"></label>
  <label>Fornecedor<input name="forn" list="forns" value="${esc(e?.forn||'')}"><datalist id="forns">${forns.map(f=>`<option value="${esc(f)}">`).join('')}</datalist></label>
  <label>Conteúdo da embalagem<input name="cont" inputmode="decimal" required value="${e?nq(e.cont):''}" placeholder="ex.: 1000"></label>
@@ -342,14 +366,17 @@ function vProdutos(){
 /* PRECIFICAÇÃO */
 function vPreco(){
  const A=acabados();if(!A.length)return '<section class="card"><p class="empty">Cadastre um produto acabado em Produtos para montar a precificação.</p></section>';
- if(!precSel||!item(precSel))precSel=A[0].id;const p=item(precSel),I=insumos();
+ const C=cats();if(!precSel||!item(precSel)||item(precSel).tipo!=='acabado'){precCat=precCat&&C.includes(precCat)?precCat:C[0];precSel=A.filter(x=>catOf(x)===precCat).sort((a,b)=>ab(varOf(a),varOf(b)))[0].id}
+ const p=item(precSel),I=insAZ();precCat=catOf(p);const doCat=A.filter(x=>catOf(x)===precCat).sort((a,b)=>ab(varOf(a),varOf(b)));
+ const ordem=p.comp.map((x,k)=>[x,k]).sort((a,b)=>ab(item(a[0].i)?.nome||'',item(b[0].i)?.nome||''));
  const base=custoBase(p),c=custoAcab(p);
  const podeLote=n=>p.comp.every(x=>{const i=item(x.i);return i&&i.est>=x.q*n});
  const maxLote=p.comp.length?Math.floor(Math.min(...p.comp.map(x=>{const i=item(x.i);return i&&x.q?i.est/x.q:0}))):0;
- return `<div class="seg" style="margin-bottom:14px">${A.map(x=>`<button data-ps="${x.id}" aria-pressed="${x.id===precSel}">${esc(x.nome)}</button>`).join('')}</div>
+ return `<div class="form card" style="margin-bottom:16px"><label>Categoria<select id="pcat">${C.map(c=>`<option ${c===precCat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
+ <label>Produto (${doCat.length})<select id="psel">${doCat.map(x=>`<option value="${x.id}" ${x.id===precSel?'selected':''}>${esc(varOf(x))}</option>`).join('')}</select></label></div>
  <div class="grid two"><section class="card"><h2>Composição — ${esc(p.nome)} <span class="note">(${nq(p.cont)} ${esc(p.un)})</span></h2>
  <div class="scroll"><table class="recipe"><thead><tr><th>Insumo</th><th class="r">Qtd usada</th><th class="r">Custo por g/ml/un</th><th class="r">Subtotal</th><th></th></tr></thead><tbody>
- ${p.comp.map((x,k)=>{const i=item(x.i);return `<tr><td><select data-ci="${k}" aria-label="insumo">${I.map(o=>`<option value="${o.id}" ${o.id===x.i?'selected':''}>${esc(o.nome)}</option>`).join('')}</select></td>
+ ${ordem.map(([x,k])=>{const i=item(x.i);return `<tr><td><select data-ci="${k}" aria-label="insumo">${I.map(o=>`<option value="${o.id}" ${o.id===x.i?'selected':''}>${esc(o.nome)}</option>`).join('')}</select></td>
  <td class="r"><div style="display:flex;gap:4px;align-items:center;justify-content:flex-end"><input class="val" inputmode="decimal" data-cq="${k}" value="${nq(x.q)}" aria-label="quantidade" style="max-width:90px"><span class="note">${esc(i?.un||'')}</span></div></td>
  <td class="r money">R$ ${nf(custoUn(i),4)}</td><td class="r money">${brl(x.q*custoUn(i))}</td><td class="r"><button class="x del" data-cdel="${k}" aria-label="Remover">✕</button></td></tr>`}).join('')}
  </tbody><tfoot><tr><td colspan="3">Custo dos insumos</td><td class="r money">${brl(base)}</td><td></td></tr></tfoot></table></div>
@@ -365,29 +392,57 @@ function vPreco(){
  <h3>Produzir lote</h3><div class="form"><label>Quantidade de unidades<input type="number" min="1" id="loteN" value="1" inputmode="numeric"></label><button class="btn lav" id="lote" ${maxLote<1?'disabled':''}>Produzir</button></div>
  <p class="note">${maxLote<1?'Insumos insuficientes para produzir 1 unidade — dê entrada em mercadoria.':`Com o estoque atual dá para produzir até <b>${maxLote}</b> unidade(s). Produzir baixa os insumos e soma as unidades prontas.`}</p></section>
  <section class="card full"><h2>Resumo de preços</h2><label class="chk" style="margin-bottom:8px"><input type="checkbox" id="auto" ${S.autoPreco?'checked':''}> Atualizar o preço de venda automaticamente quando o custo de um insumo mudar (mantém markup e margem)</label>
- <div class="scroll"><table><thead><tr><th>Produto</th><th class="r">Custo</th><th class="r">Preço</th><th class="r">Markup</th><th class="r">Margem</th><th class="r">Lucro/un</th><th class="r">Estoque</th></tr></thead><tbody>
- ${A.map(x=>{const mg=margem(x);return `<tr><td>${esc(x.nome)}</td><td class="r money">${brl(custoAcab(x))}</td><td class="r money"><b>${brl(x.preco)}</b></td><td class="r">${nf(markup(x))}×</td><td class="r"><span class="tag ${mg<.3?'t-bad':mg<.5?'t-warn':'t-ok'}">${nf(mg*100,1)}%</span></td><td class="r money">${brl(x.preco-custoAcab(x))}</td><td class="r">${nq(x.est)}</td></tr>`}).join('')}</tbody></table></div></section>
+ ${C.map(c=>{const L=A.filter(x=>catOf(x)===c).sort((a,b)=>ab(varOf(a),varOf(b)));const mgm=L.reduce((s,x)=>s+margem(x),0)/L.length;
+ return `<details class="grp" ${c===precCat?'open':''}><summary><b>${esc(c)}</b><span class="note">${L.length} produto(s) · margem média ${nf(mgm*100,1)}%</span></summary><div class="scroll"><table><thead><tr><th>Essência / produto</th><th class="r">Custo</th><th class="r">Preço</th><th class="r">Markup</th><th class="r">Margem</th><th class="r">Lucro/un</th><th class="r">Estoque</th></tr></thead><tbody>
+ ${L.map(x=>{const mg=margem(x);return `<tr><td><button class="lnk-p" data-ps="${x.id}">${esc(varOf(x))}</button></td><td class="r money">${brl(custoAcab(x))}</td><td class="r money"><b>${brl(x.preco)}</b></td><td class="r">${nf(markup(x))}×</td><td class="r"><span class="tag ${mg<.3?'t-bad':mg<.5?'t-warn':'t-ok'}">${nf(mg*100,1)}%</span></td><td class="r money">${brl(x.preco-custoAcab(x))}</td><td class="r">${nq(x.est)}</td></tr>`}).join('')}</tbody></table></div></details>`}).join('')}</section>
  <section class="card full"><h2>Últimas atualizações de custo e preço</h2>${S.hist.length?`<div class="scroll"><table><thead><tr><th>Quando</th><th>Produto</th><th>Motivo</th><th class="r">Custo antes → depois</th><th class="r">Preço antes → depois</th></tr></thead><tbody>
  ${S.hist.slice(0,20).map(h=>`<tr><td>${fd(h.data)}</td><td>${esc(h.nome)}</td><td>${esc(h.motivo)}</td><td class="r money">${brl(h.custoA)} → ${brl(h.custoN)}</td><td class="r money">${brl(h.precoA)} → <b>${brl(h.precoN)}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Nenhuma alteração de custo ainda. Ela aparece quando uma entrada chega com preço diferente ou quando você edita o custo de um insumo.</p>'}</section></div>`}
 
 /* ENTRADA */
 function vEntrada(){
- const I=insumos(),forns=[...new Set(S.itens.map(x=>x.forn).filter(Boolean))];
+ const I=insAZ(),forns=fornNomes();
  if(!draft)draft={id:null,data:today(),forn:'',itens:[]};
  const tot=draft.itens.reduce((a,x)=>a+x.qtd*x.custo,0);
  const P=S.pedidos.slice().sort((a,b)=>b.data.localeCompare(a.data));
  return `<section class="card" style="margin-bottom:16px"><h2>${draft.id?'Editar pedido':'Montar pedido de compra'}</h2>
  <div class="form"><label>Data do pedido<input type="date" data-dr="data" value="${draft.data}"></label><label>Fornecedor<input data-dr="forn" list="forns2" value="${esc(draft.forn)}" placeholder="ex.: Casa da Vela"><datalist id="forns2">${forns.map(f=>`<option value="${esc(f)}">`).join('')}</datalist></label></div>
- <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Insumo</th><th class="r">Qtd de embalagens</th><th class="r">Custo por embalagem</th><th class="r">Total</th><th></th></tr></thead><tbody>
+ <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Insumo</th><th>Descrição</th><th class="r">Qtd de embalagens</th><th class="r">Custo por embalagem</th><th class="r">Total</th><th></th></tr></thead><tbody>
  ${draft.itens.map((x,k)=>{const i=item(x.i);return `<tr><td><select data-di="${k}" aria-label="insumo">${I.map(o=>`<option value="${o.id}" ${o.id===x.i?'selected':''}>${esc(o.nome)} (${nq(o.cont)} ${esc(o.un)})</option>`).join('')}</select></td>
- <td class="r"><input class="val" inputmode="decimal" data-dq="${k}" value="${nq(x.qtd)}" aria-label="quantidade" style="max-width:90px"></td><td class="r"><input class="val" inputmode="decimal" data-dc="${k}" value="${nf(x.custo)}" aria-label="custo">${i&&Math.abs(i.custo-x.custo)>.004?`<div class="note">atual ${brl(i.custo)}</div>`:''}</td><td class="r money">${brl(x.qtd*x.custo)}</td><td class="r"><button class="x del" data-ddel="${k}" aria-label="Remover">✕</button></td></tr>`}).join('')||'<tr><td colspan="5" class="empty">Adicione os insumos do pedido.</td></tr>'}
- </tbody><tfoot><tr><td colspan="3">Total do pedido</td><td class="r money">${brl(tot)}</td><td></td></tr></tfoot></table></div>
+ <td><input data-idesc="${x.i}" value="${esc(i?.desc||'')}" placeholder="descrição do insumo" aria-label="descrição do insumo"></td>
+ <td class="r"><input class="val" inputmode="decimal" data-dq="${k}" value="${nq(x.qtd)}" aria-label="quantidade" style="max-width:90px"></td><td class="r"><input class="val" inputmode="decimal" data-dc="${k}" value="${nf(x.custo)}" aria-label="custo">${i&&Math.abs(i.custo-x.custo)>.004?`<div class="note">atual ${brl(i.custo)}</div>`:''}</td><td class="r money">${brl(x.qtd*x.custo)}</td><td class="r"><button class="x del" data-ddel="${k}" aria-label="Remover">✕</button></td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Adicione os insumos do pedido.</td></tr>'}
+ </tbody><tfoot><tr><td colspan="4">Total do pedido</td><td class="r money">${brl(tot)}</td><td></td></tr></tfoot></table></div>
  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="btn ghost" id="addDi" ${I.length?'':'disabled'}>+ Insumo</button><button class="btn" id="salvaPed" ${draft.itens.length?'':'disabled'}>${draft.id?'Salvar alterações':'Salvar pedido (aberto)'}</button>${draft.id||draft.itens.length?'<button class="btn ghost" id="novoPed">Limpar</button>':''}</div>
  <p class="note">O pedido fica “Aberto” até a mercadoria chegar. Ao clicar em “Dar entrada”, o estoque é somado, o custo da embalagem é atualizado (e os preços, se a atualização automática estiver ligada) e a compra vai para o financeiro.</p></section>
  <section class="card"><h2>Pedidos</h2>${P.length?`<div class="scroll"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Itens</th><th class="r">Total</th><th>Situação</th><th></th></tr></thead><tbody>
  ${P.map(p=>`<tr><td>${fd(p.data)}</td><td>${esc(p.forn)}</td><td>${p.itens.map(x=>`${nq(x.qtd)}× ${esc(item(x.i)?.nome||'(excluído)')}`).join(', ')}</td><td class="r money">${brl(p.itens.reduce((a,x)=>a+x.qtd*x.custo,0))}</td>
  <td>${p.status==='aberto'?'<span class="tag t-warn">Aberto</span>':`<span class="tag t-ok">Recebido ${fd(p.receb)}</span>`}</td>
- <td class="r" style="white-space:nowrap">${p.status==='aberto'?`<button class="btn" data-receb="${p.id}" style="min-height:38px;padding:6px 12px">Dar entrada</button><button class="x" data-edped="${p.id}" aria-label="Editar">✎</button><button class="x del" data-delped="${p.id}" aria-label="Excluir">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Nenhum pedido ainda.</p>'}</section>`}
+ <td class="r" style="white-space:nowrap">${p.status==='aberto'?`<button class="btn" data-receb="${p.id}" style="min-height:38px;padding:6px 12px">Dar entrada</button><button class="x" data-edped="${p.id}" aria-label="Editar">✎</button><button class="x del" data-delped="${p.id}" aria-label="Excluir">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Nenhum pedido ainda.</p>'}</section>
+ <section class="card" style="margin-top:16px"><h2>Insumos <span class="note">(${I.length}, em ordem alfabética)</span></h2><input id="iq" type="search" value="${esc(insQ)}" placeholder="Filtrar insumos…" aria-label="Filtrar insumos" style="margin-bottom:10px">
+ <div class="scroll"><table><thead><tr><th>Nome</th><th>Descrição</th><th>Fornecedor</th><th>Embalagem</th><th class="r">Custo emb.</th><th class="r">Estoque</th></tr></thead><tbody>
+ ${I.filter(i=>!insQ||(i.nome+' '+(i.desc||'')).toLowerCase().includes(insQ.toLowerCase())).map(i=>`<tr><td><input data-inome="${i.id}" value="${esc(i.nome)}" aria-label="nome do insumo"></td><td><input data-idesc="${i.id}" value="${esc(i.desc||'')}" placeholder="—" aria-label="descrição"></td>
+ <td><input data-iforn="${i.id}" list="forns3" value="${esc(i.forn||'')}" placeholder="—" aria-label="fornecedor"></td><td>${nq(i.cont)} ${esc(i.un)}</td><td class="r money">${brl(i.custo)}</td><td class="r">${nq(i.est)} ${esc(i.un)}</td></tr>`).join('')}</tbody></table></div>
+ <datalist id="forns3">${forns.map(f=>`<option value="${esc(f)}">`).join('')}</datalist>
+ <p class="note">Altere o nome, a descrição ou o fornecedor direto na tabela — salva ao sair do campo. Custo e estoque mudam pelas entradas ou em Produtos.</p></section>`}
+
+/* FORNECEDORES */
+function vForn(){
+ const F=(S.forns||[]).slice().sort((a,b)=>ab(a.nome,b.nome)),e=fornEdit?(S.forns||[]).find(f=>f.id===fornEdit):null;
+ const soltos=[...new Set(S.itens.map(x=>x.forn).filter(n=>n&&!F.some(f=>f.nome===n)))].sort(ab);
+ const nIns=n=>S.itens.filter(x=>x.tipo==='insumo'&&x.forn===n).length,nPed=n=>S.pedidos.filter(p=>p.forn===n).length;
+ return `<section class="card" style="margin-bottom:16px" id="fform"><h2>${e?'Editar fornecedor':'Cadastrar fornecedor'}</h2>
+ <form class="form" id="fFo"><label>Nome *<input name="nome" required value="${esc(e?.nome||'')}" placeholder="ex.: Fonte dos Aromas"></label>
+ <label>Contato<input name="contato" value="${esc(e?.contato||'')}" placeholder="nome da pessoa"></label>
+ <label>Telefone / WhatsApp<input name="tel" inputmode="tel" value="${esc(e?.tel||'')}"></label>
+ <label>E-mail<input name="email" type="email" value="${esc(e?.email||'')}"></label>
+ <label>CNPJ<input name="cnpj" value="${esc(e?.cnpj||'')}"></label>
+ <label>Site / loja<input name="site" value="${esc(e?.site||'')}"></label>
+ <label style="grid-column:1/-1">Observações<input name="obs" value="${esc(e?.obs||'')}" placeholder="prazo de entrega, pedido mínimo, frete…"></label>
+ <div style="display:flex;gap:8px"><button class="btn">${e?'Salvar':'Cadastrar'}</button>${e?'<button type="button" class="btn ghost" id="cancelFo">Cancelar</button>':''}</div></form></section>
+ <section class="card"><h2>Fornecedores <span class="note">(${F.length})</span></h2>${F.length?`<div class="scroll"><table><thead><tr><th>Nome</th><th>Contato</th><th>Telefone</th><th>E-mail</th><th class="r">Insumos</th><th class="r">Pedidos</th><th></th></tr></thead><tbody>
+ ${F.map(f=>`<tr><td><b>${esc(f.nome)}</b>${f.obs?`<div class="note">${esc(f.obs)}</div>`:''}${f.cnpj?`<div class="note">CNPJ ${esc(f.cnpj)}</div>`:''}</td><td>${esc(f.contato||'')}</td><td>${esc(f.tel||'')}</td><td>${esc(f.email||'')}</td><td class="r">${nIns(f.nome)}</td><td class="r">${nPed(f.nome)}</td>
+ <td class="r" style="white-space:nowrap"><button class="x" data-edfo="${f.id}" aria-label="Editar">✎</button><button class="x del" data-delfo="${f.id}" aria-label="Excluir">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Nenhum fornecedor cadastrado.</p>'}
+ ${soltos.length?`<p class="note" style="margin-top:12px">Nomes usados em insumos que ainda não estão cadastrados: ${soltos.map(n=>`<button class="lnk-p" data-addfo="${esc(n)}">+ ${esc(n)}</button>`).join(' ')}</p>`:''}
+ <p class="note">Os fornecedores aparecem como sugestão em Produtos e no pedido de compra. Renomear aqui atualiza os insumos e pedidos com o nome antigo.</p></section>`}
 
 /* FINANCEIRO */
 function vFin(){
@@ -422,9 +477,13 @@ function pformSync(){const f=$('#fP');if(!f)return;const ins=f.tipo.value==='ins
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='desc'){descTxt=t.value;desc=Math.min(100,Math.max(0,numIn(t.value)));const pos=t.selectionStart;render();const n=$('#desc');n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}
  else if(t.id==='receb'){recebido=t.value;const pos=t.selectionStart;render();const n=$('#receb');n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}
+ else if(t.id==='vq'||t.id==='iq'){if(t.id==='vq')vendaQ=t.value;else insQ=t.value;const id=t.id,pos=t.selectionStart;render();const n=$('#'+id);n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}
  else if(t.name==='tipo'&&t.closest('#fP'))pformSync()});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(t.id==='pag'){pag=t.value;render()}
+ else if(t.id==='pcat'){precCat=t.value;const L=acabados().filter(x=>catOf(x)===precCat).sort((a,b)=>ab(varOf(a),varOf(b)));precSel=L[0]?.id;render()}
+ else if(t.id==='psel'){precSel=t.value;render()}
+ else if(d.inome||d.idesc||d.iforn){const x=item(d.inome||d.idesc||d.iforn);if(!x)return;if(d.inome){const v=t.value.trim();if(!v){t.value=x.nome;return}x.nome=v}else if(d.idesc)x.desc=t.value.trim();else x.forn=t.value.trim();commit(true);if(d.inome||d.iforn)render()}
  else if(t.id==='finMes'){finMes=t.value;render()}
  else if(t.id==='auto'){S.autoPreco=t.checked;commit()}
  else if(d.ci!=null){item(precSel).comp[+d.ci].i=t.value;commit()}
@@ -436,13 +495,18 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  else if(d.dc!=null){draft.itens[+d.dc].custo=Math.max(0,numIn(t.value));render()}
  else if(t.id==='up'&&t.files[0]){t.files[0].text().then(x=>{try{const j=JSON.parse(x);if(!j||!Array.isArray(j.itens))throw 0;const sn=snap();S={...DEF(),...j};commit();toast('Backup restaurado.',sn)}catch(er){$('#bmsg').textContent='Arquivo de backup inválido.'}})}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fd_=Object.fromEntries(new FormData(f));
+ if(f.id==='fFo'){const nome=(fd_.nome||'').trim();if(!nome)return;S.forns=S.forns||[];const sn=snap();
+  if(S.forns.some(x=>x.id!==fornEdit&&ab(x.nome,nome)===0))return toast('Já existe um fornecedor com esse nome.');
+  const dados={nome,contato:fd_.contato.trim(),tel:fd_.tel.trim(),email:fd_.email.trim(),cnpj:fd_.cnpj.trim(),site:fd_.site.trim(),obs:fd_.obs.trim()};
+  if(fornEdit){const x=S.forns.find(z=>z.id===fornEdit),old=x.nome;Object.assign(x,dados);if(old!==nome){S.itens.forEach(i=>{if(i.forn===old)i.forn=nome});S.pedidos.forEach(p=>{if(p.forn===old)p.forn=nome})}fornEdit=null;commit();toast('Fornecedor atualizado.',sn)}
+  else{S.forns.push({id:uid(),...dados});commit();toast('Fornecedor cadastrado.',sn)}return}
  if(f.id==='fP'){const sn=snap();const cont=numIn(fd_.cont);if(!fd_.nome.trim()||!cont)return toast('Informe nome e conteúdo da embalagem.');
-  if(prodEdit){const x=item(prodEdit);Object.assign(x,{nome:fd_.nome.trim(),marca:fd_.marca.trim(),forn:fd_.forn.trim(),desc:fd_.desc.trim(),un:fd_.un,est:numIn(fd_.est)});
+  if(prodEdit){const x=item(prodEdit);Object.assign(x,{nome:fd_.nome.trim(),...(x.tipo==='acabado'&&fd_.cat?{cat:fd_.cat.trim()}:{}),marca:fd_.marca.trim(),forn:fd_.forn.trim(),desc:fd_.desc.trim(),un:fd_.un,est:numIn(fd_.est)});
    let n=0;if(x.tipo==='insumo'){const antesC=x.custo,novoC=numIn(fd_.custo);const ca=new Map(acabados().map(p=>[p.id,custoAcab(p)]));
     if(cont!==x.cont||Math.abs(novoC-antesC)>.004){x.cont=cont;x.custo=antesC;n=mudarCustoInsumoCont(x,novoC,ca)}}else x.cont=cont;
    prodEdit=null;commit();toast('Produto atualizado.'+(n?` ${n} preço(s) de venda atualizado(s).`:''),sn)}
   else{const tipo=fd_.tipo,x={id:uid(),tipo,nome:fd_.nome.trim(),marca:fd_.marca.trim(),forn:fd_.forn.trim(),desc:fd_.desc.trim(),cont,un:fd_.un,est:numIn(fd_.est)};
-   if(tipo==='insumo')x.custo=r2(numIn(fd_.custo));else Object.assign(x,{comp:[],outros:10,preco:0});
+   if(tipo==='insumo')x.custo=r2(numIn(fd_.custo));else Object.assign(x,{comp:[],outros:10,preco:0,cat:(fd_.cat||'').trim()});
    S.itens.push(x);if(tipo==='acabado')precSel=x.id;commit();toast(tipo==='acabado'?'Produto cadastrado. Monte a composição e o preço em Precificação.':'Insumo cadastrado.',sn)}}
  else if(f.id==='fF'){const v=r2(numIn(fd_.valor));if(!v)return;const sn=snap();S.fin.push({id:uid(),data:fd_.data,tipo:fd_.tipo,cat:fd_.cat.trim()||(fd_.tipo==='in'?'Receita':'Despesa'),desc:fd_.desc.trim(),valor:v});finMes=fd_.data.slice(0,7);commit();toast('Lançamento registrado.',sn)}});
 function mudarCustoInsumoCont(x,novoC,ca){// conteúdo e/ou custo mudaram: recalcula preços como em mudarCustoInsumo
@@ -465,7 +529,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  else if(b.id==='cancelP'){prodEdit=null;render()}
  else if(d.delp){const x=item(d.delp),uso=x.tipo==='insumo'?usadoEm(x.id):[];if(uso.length)return toast(`Não dá para excluir: usado em ${uso.map(p=>p.nome).join(', ')}.`);
   const sn=snap();S.itens=S.itens.filter(i=>i!==x);cart=cart.filter(c=>c.i!==x.id);commit();toast('Produto excluído.',sn)}
- else if(d.ps){precSel=d.ps;render()}
+ else if(d.ps){precSel=d.ps;precCat=catOf(item(d.ps));render();if(b.classList.contains('lnk-p'))scrollTo({top:0,behavior:'smooth'})}
+ else if(d.vc){vendaCat=d.vc;render()}
+ else if(d.edfo){fornEdit=d.edfo;render();$('#fform').scrollIntoView({behavior:'smooth'})}
+ else if(b.id==='cancelFo'){fornEdit=null;render()}
+ else if(d.delfo){const x=(S.forns||[]).find(f=>f.id===d.delfo);if(!x)return;if(!d.sure){d.sure=1;b.textContent='?';b.title='Clique de novo para excluir';return}const sn=snap();S.forns=S.forns.filter(f=>f!==x);commit();toast('Fornecedor excluído (insumos e pedidos mantêm o nome).',sn)}
+ else if(d.addfo!=null){const sn=snap();S.forns=S.forns||[];S.forns.push({id:uid(),nome:d.addfo,contato:'',tel:'',email:'',cnpj:'',site:'',obs:''});commit();toast('Fornecedor adicionado. Complete os dados com ✎.',sn)}
  else if(b.id==='addComp'){const usados=item(precSel).comp.map(c=>c.i),i=insumos().find(x=>!usados.includes(x.id))||insumos()[0];item(precSel).comp.push({i:i.id,q:1});commit()}
  else if(d.cdel!=null){item(precSel).comp.splice(+d.cdel,1);commit()}
  else if(b.id==='lote'){const p=item(precSel),n=Math.max(1,parseInt($('#loteN').value)||1);
@@ -523,7 +592,7 @@ async function salvarNuvem(d){const{error}=await sb.from('loja').upsert({id:ROW,
 async function puxar(){if(!entrou||dirty||saving)return;const{data}=await sb.from('loja').select('dados').eq('id',ROW).maybeSingle();
  if(data&&data.dados&&Array.isArray(data.dados.itens)&&!dirty){S={...DEF(),...data.dados};try{localStorage.setItem('zen-cache',JSON.stringify(S))}catch(e){}render()}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)puxar()});
-const hv=location.hash.slice(1);if(['venda','produtos','preco','entrada','fin','config'].includes(hv))view=hv;
+const hv=location.hash.slice(1);if(['venda','produtos','preco','entrada','forn','fin','config'].includes(hv))view=hv;
 if(!sb){document.body.innerHTML='<p style="padding:24px">Não foi possível carregar o sistema. Verifique a internet e recarregue.</p>'}
 else{const convite=/type=(invite|recovery)/.test(location.hash);
  sb.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY')telaLogin('nova');else if(ev==='SIGNED_IN'&&modo==='login'&&!entrou&&!convite)entrar()});
